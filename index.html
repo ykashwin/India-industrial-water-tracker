@@ -334,4 +334,243 @@
       'Kannur': [11.8745, 75.3704],
       'Hyderabad': [17.3850, 78.4867],
       'Chennai': [13.0827, 80.2707],
-      'Bengaluru': [12
+      'Bengaluru': [12.9716, 77.5946]
+    };
+
+    let allRows = [];
+    let filteredRows = [];
+
+    const map = L.map('map').setView(STATE_VIEWS['All'].center, STATE_VIEWS['All'].zoom);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+    const markerLayer = L.layerGroup().addTo(map);
+
+    const stateFilter = document.getElementById('stateFilter');
+    const cityFilter = document.getElementById('cityFilter');
+    const searchInput = document.getElementById('searchInput');
+    const tableBody = document.getElementById('tableBody');
+    const totalCount = document.getElementById('totalCount');
+    const knownCount = document.getElementById('knownCount');
+    const unknownCount = document.getElementById('unknownCount');
+
+    function isWaterKnown(text) {
+      const val = String(text || '').trim().toLowerCase();
+      if (!val || val === '...' || val === '-') return false;
+      const missingPhrases = [
+        'not verified',
+        'not publicly disclosed',
+        'not available',
+        'not published',
+        'unknown',
+        'n/a',
+        'to be verified'
+      ];
+      return !missingPhrases.some(p => val.includes(p));
+    }
+
+    function parseContact(poc, details) {
+      const name = String(poc || '').trim() || '...';
+      const raw = String(details || '');
+      const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+      const phoneMatch = raw.match(/(?:\+?\d[\d\s\-()]{6,}\d)/);
+
+      return {
+        name,
+        email: emailMatch ? emailMatch[0].trim() : '...',
+        phone: phoneMatch ? phoneMatch[0].trim() : '...'
+      };
+    }
+
+    function escapeHtml(text) {
+      return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function loadData() {
+      Papa.parse(DATA_URL, {
+        download: true,
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+          allRows = results.data.filter(r => r['Industry / Park Name'] || r['S.no']);
+          populateStateDropdown();
+          populateCityDropdown();
+          applyFilters();
+        },
+        error: function() {
+          tableBody.innerHTML = '<tr><td colspan="8" class="status error">Could not load data.csv. Make sure data.csv is in the same folder as index.html.</td></tr>';
+        }
+      });
+    }
+
+    function populateStateDropdown() {
+      const states = [...new Set(allRows.map(r => (r['State'] || '').trim()).filter(Boolean))].sort();
+      stateFilter.innerHTML = '<option value="All">All States (India)</option>';
+      states.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        stateFilter.appendChild(opt);
+      });
+    }
+
+    function populateCityDropdown() {
+      const selectedState = stateFilter.value;
+      const scoped = selectedState === 'All'
+        ? allRows
+        : allRows.filter(r => (r['State'] || '').trim() === selectedState);
+
+      const cities = [...new Set(scoped.map(r => (r['City'] || '').trim()).filter(Boolean))].sort();
+      const prevCity = cityFilter.value;
+      cityFilter.innerHTML = '<option value="All">All Cities</option>';
+      cities.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        cityFilter.appendChild(opt);
+      });
+      if (cities.includes(prevCity)) cityFilter.value = prevCity;
+    }
+
+    function updateMap() {
+      markerLayer.clearLayers();
+      const cityIndex = {};
+      let known = 0;
+      let unknown = 0;
+
+      filteredRows.forEach(row => {
+        const city = (row['City'] || '').trim();
+        const baseCoords = CITY_COORDS[city] || STATE_VIEWS[row['State']]?.center || STATE_VIEWS['All'].center;
+
+        // Fan out markers sharing the same city in a clean spiral so every point is clickable
+        const idx = cityIndex[city] || 0;
+        cityIndex[city] = idx + 1;
+        const angle = idx * 0.65;
+        const radius = 0.008 * Math.sqrt(idx);
+        const lat = baseCoords[0] + radius * Math.sin(angle);
+        const lng = baseCoords[1] + radius * Math.cos(angle);
+
+        const waterKnown = isWaterKnown(row['Water Consumption / Treatment Info']);
+        if (waterKnown) known++; else unknown++;
+
+        const iconHtml = waterKnown
+          ? `<div style="width:14px;height:14px;border-radius:50%;background:#2c7da0;border:2px solid #0f4c5c;box-shadow:0 1px 3px rgba(0,0,0,0.3);"></div>`
+          : `<div style="width:13px;height:13px;background:#64748b;border:2px solid #334155;box-shadow:0 1px 3px rgba(0,0,0,0.3);"></div>`;
+
+        const icon = L.divIcon({
+          className: '',
+          html: iconHtml,
+          iconSize: [14, 14],
+          iconAnchor: [7, 7]
+        });
+
+        const contact = parseContact(row['Point of Contact'], row['Contact Details']);
+        const waterVal = String(row['Water Consumption / Treatment Info'] || '').trim() || '...';
+
+        let popupHtml = `
+          <div class="popup-box">
+            <span class="badge ${waterKnown ? 'known' : 'unknown'}">
+              ${waterKnown ? 'Water Info Known' : 'Water Info Not Listed'}
+            </span>
+            <div class="popup-title">${escapeHtml(row['Industry / Park Name'] || '...')}</div>
+            <div class="popup-row"><span class="popup-label">Point of Contact:</span> ${escapeHtml(contact.name)}</div>
+            <div class="popup-row"><span class="popup-label">Number:</span> ${escapeHtml(contact.phone)}</div>
+            <div class="popup-row"><span class="popup-label">Email:</span> ${escapeHtml(contact.email)}</div>
+        `;
+        if (waterKnown) {
+          popupHtml += `<div class="popup-row" style="margin-top:6px;"><span class="popup-label">Water Consumption:</span> ${escapeHtml(waterVal)}</div>`;
+        }
+        popupHtml += `</div>`;
+
+        L.marker([lat, lng], { icon }).bindPopup(popupHtml).addTo(markerLayer);
+      });
+
+      totalCount.textContent = filteredRows.length;
+      knownCount.textContent = known;
+      unknownCount.textContent = unknown;
+
+      // Zoom / magnify map based on dropdown selection
+      const selectedCity = cityFilter.value;
+      const selectedState = stateFilter.value;
+      if (selectedCity !== 'All' && CITY_COORDS[selectedCity]) {
+        map.flyTo(CITY_COORDS[selectedCity], 11, { duration: 0.8 });
+      } else if (selectedState !== 'All' && STATE_VIEWS[selectedState]) {
+        map.flyTo(STATE_VIEWS[selectedState].center, STATE_VIEWS[selectedState].zoom, { duration: 0.8 });
+      } else {
+        map.flyTo(STATE_VIEWS['All'].center, STATE_VIEWS['All'].zoom, { duration: 0.8 });
+      }
+    }
+
+    function applyFilters() {
+      const selectedState = stateFilter.value;
+      const selectedCity = cityFilter.value;
+      const query = searchInput.value.trim().toLowerCase();
+
+      filteredRows = allRows.filter(row => {
+        const matchState = selectedState === 'All' || (row['State'] || '').trim() === selectedState;
+        const matchCity = selectedCity === 'All' || (row['City'] || '').trim() === selectedCity;
+        const matchQuery = !query || Object.values(row).some(val =>
+          String(val || '').toLowerCase().includes(query)
+        );
+        return matchState && matchCity && matchQuery;
+      });
+
+      renderTable();
+      updateMap();
+    }
+
+    function renderTable() {
+      if (filteredRows.length === 0) {
+        tableBody.innerHTML = '<tr><td colspan="8" class="status">No matching records found.</td></tr>';
+        return;
+      }
+
+      tableBody.innerHTML = filteredRows.map(row => `
+        <tr>
+          <td>${escapeHtml(row['S.no'])}</td>
+          <td><strong>${escapeHtml(row['Industry / Park Name'])}</strong></td>
+          <td>${escapeHtml(row['Industry Type'])}</td>
+          <td>${escapeHtml(row['What They Produce'])}</td>
+          <td>${escapeHtml(row['Point of Contact'])}</td>
+          <td>${escapeHtml(row['Contact Details'])}</td>
+          <td>${escapeHtml(row['Location'])}</td>
+          <td>${escapeHtml(row['Water Consumption / Treatment Info'])}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportCSV() {
+      if (filteredRows.length === 0) return;
+      const csv = Papa.unparse(filteredRows);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'filtered_industrial_water_data.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    stateFilter.addEventListener('change', () => {
+      populateCityDropdown();
+      applyFilters();
+    });
+    cityFilter.addEventListener('change', applyFilters);
+    searchInput.addEventListener('input', applyFilters);
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      stateFilter.value = 'All';
+      populateCityDropdown();
+      cityFilter.value = 'All';
+      searchInput.value = '';
+      applyFilters();
+    });
+    document.getElementById('downloadBtn').addEventListener('click', exportCSV);
+
+    loadData();
+  </script>
+</body>
+</html>
