@@ -181,18 +181,6 @@
     .popup-row { margin-bottom: 4px; word-break: break-word; }
     .popup-label { font-weight: 600; color: #334155; }
 
-    .badge {
-      display: inline-block;
-      font-size: 0.7rem;
-      font-weight: 600;
-      padding: 2px 6px;
-      border-radius: 4px;
-      margin-bottom: 6px;
-      color: #fff;
-    }
-    .badge.known { background: var(--accent); }
-    .badge.unknown { background: var(--unknown); }
-
     .table-wrapper {
       background: var(--card);
       border: 1px solid var(--border);
@@ -231,7 +219,7 @@
   <div class="container">
     <header>
       <h1>India Industrial Water Consumption &amp; Park Tracker</h1>
-      <p>Interactive map view — select a State to zoom in, then click any Circle or Triangle marker for contact and water details.</p>
+      <p>Interactive map view — select a State to zoom in, then click any Circle or Triangle marker for contact, water, and address details.</p>
     </header>
 
     <section class="controls">
@@ -372,8 +360,10 @@
       const missingPhrases = [
         'not verified',
         'not publicly disclosed',
+        'not disclosed',
         'not available',
         'not published',
+        'query kspcb',
         'unknown',
         'n/a',
         'to be verified'
@@ -385,7 +375,9 @@
       const name = String(poc || '').trim() || '...';
       const raw = String(details || '');
       const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-      const phoneMatch = raw.match(/(?:\+?\d[\d\s\-()]{6,}\d)/);
+      // Strip DD-MM-YYYY or YYYY-MM-DD dates before looking for phone numbers
+      const noDates = raw.replace(/\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/g, '').replace(/\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b/g, '');
+      const phoneMatch = noDates.match(/(?:\+?\d[\d\s\-()]{6,}\d)/);
 
       return {
         name,
@@ -491,21 +483,19 @@
 
         const contact = parseContact(row['Point of Contact'], row['Contact Details']);
         const waterVal = String(row['Water Consumption / Treatment Info'] || '').trim() || '...';
+        const addressVal = String(row['Location'] || '').trim() || '...';
 
         let popupHtml = `
           <div class="popup-box">
-            <span class="badge ${waterKnown ? 'known' : 'unknown'}">
-              ${waterKnown ? 'Water Info Known' : 'Water Info Not Listed'}
-            </span>
             <div class="popup-title">${escapeHtml(row['Industry / Park Name'] || '...')}</div>
             <div class="popup-row"><span class="popup-label">Point of Contact:</span> ${escapeHtml(contact.name)}</div>
             <div class="popup-row"><span class="popup-label">Number:</span> ${escapeHtml(contact.phone)}</div>
             <div class="popup-row"><span class="popup-label">Email:</span> ${escapeHtml(contact.email)}</div>
         `;
         if (waterKnown) {
-          popupHtml += `<div class="popup-row" style="margin-top:6px;"><span class="popup-label">Water Consumption:</span> ${escapeHtml(waterVal)}</div>`;
+          popupHtml += `<div class="popup-row"><span class="popup-label">Water Consumption:</span> ${escapeHtml(waterVal)}</div>`;
         }
-        popupHtml += `</div>`;
+        popupHtml += `<div class="popup-row" style="margin-top:4px;"><span class="popup-label">Address:</span> ${escapeHtml(addressVal)}</div></div>`;
 
         L.marker([lat, lng], { icon }).bindPopup(popupHtml).addTo(markerLayer);
       });
