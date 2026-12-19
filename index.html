@@ -290,14 +290,22 @@
           </tr>
         </thead>
         <tbody id="tableBody">
-          <tr><td colspan="8" class="status">Loading data.csv...</td></tr>
+          <tr><td colspan="8" class="status">Loading state CSV files...</td></tr>
         </tbody>
       </table>
     </section>
   </div>
 
   <script>
-    const DATA_URL = 'data.csv';
+    // List every state CSV file uploaded in your GitHub repository (case-sensitive!)
+    const STATE_FILES = [
+      'kerala.csv',
+      'AP.csv',
+      'UP.csv',
+      'Puducherry.csv',
+      'Jharkhand.csv',
+      'Bihar.csv'
+    ];
 
     const STATE_VIEWS = {
       'All': { center: [22.5937, 78.9629], zoom: 5 },
@@ -361,13 +369,11 @@
       if (typeof L !== 'undefined') {
         map = L.map('map').setView(STATE_VIEWS['All'].center, STATE_VIEWS['All'].zoom);
 
-        // Realistic satellite imagery base layer
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
           maxZoom: 18,
           attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
         }).addTo(map);
 
-        // City, state, and place labels layered cleanly over the satellite imagery
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
           maxZoom: 18
         }).addTo(map);
@@ -412,7 +418,6 @@
       const name = String(poc || '').trim() || '...';
       const raw = String(details || '');
       const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-      // Strip DD-MM-YYYY or YYYY-MM-DD dates before looking for phone numbers
       const noDates = raw.replace(/\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/g, '').replace(/\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b/g, '');
       const phoneMatch = noDates.match(/(?:\+?\d[\d\s\-()]{6,}\d)/);
 
@@ -430,21 +435,33 @@
         .replace(/>/g, '&gt;');
     }
 
-    function loadData() {
-      Papa.parse(DATA_URL, {
-        download: true,
-        header: true,
-        skipEmptyLines: true,
-        complete: function(results) {
-          allRows = results.data.filter(r => r['Industry / Park Name'] || r['S.no']);
-          populateStateDropdown();
-          populateCityDropdown();
-          applyFilters();
-        },
-        error: function() {
-          tableBody.innerHTML = '<tr><td colspan="8" class="status error">Could not load data.csv. Make sure data.csv is in the same folder as index.html.</td></tr>';
-        }
+    function fetchStateCSV(file) {
+      return new Promise(resolve => {
+        Papa.parse(file, {
+          download: true,
+          header: true,
+          skipEmptyLines: true,
+          complete: results => {
+            const valid = (results.data || []).filter(r => r['Industry / Park Name'] || r['S.no']);
+            resolve(valid);
+          },
+          error: () => resolve([]) // Skip missing/empty state CSV silently
+        });
       });
+    }
+
+    async function loadData() {
+      const results = await Promise.all(STATE_FILES.map(fetchStateCSV));
+      allRows = results.flat();
+
+      if (allRows.length === 0) {
+        tableBody.innerHTML = '<tr><td colspan="8" class="status error">No records loaded. Confirm your state CSV filenames in GitHub match STATE_FILES exactly.</td></tr>';
+        return;
+      }
+
+      populateStateDropdown();
+      populateCityDropdown();
+      applyFilters();
     }
 
     function populateStateDropdown() {
