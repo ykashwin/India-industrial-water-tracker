@@ -303,6 +303,10 @@
       'All': { center: [22.5937, 78.9629], zoom: 5 },
       'Kerala': { center: [10.8505, 76.2711], zoom: 7 },
       'Andhra Pradesh': { center: [15.9129, 79.7400], zoom: 7 },
+      'Uttar Pradesh': { center: [26.8467, 80.9462], zoom: 7 },
+      'Jharkhand': { center: [23.6102, 85.2799], zoom: 7 },
+      'Puducherry': { center: [11.9416, 79.8083], zoom: 10 },
+      'Bihar': { center: [25.0961, 85.3131], zoom: 7 },
       'Telangana': { center: [17.8, 79.1], zoom: 7 },
       'Tamil Nadu': { center: [11.1271, 78.6569], zoom: 7 },
       'Karnataka': { center: [15.3173, 75.7139], zoom: 7 },
@@ -327,6 +331,21 @@
       'Kakinada': [16.9891, 82.2475],
       'Ongole': [15.5057, 80.0499],
       'Rajamahendravaram': [17.0005, 81.8040],
+      // Uttar Pradesh
+      'Shahjahanpur': [27.8837, 79.9122],
+      'Firozabad': [27.1591, 78.3957],
+      // Jharkhand
+      'Phusro': [23.7706, 85.9950],
+      'Sahibganj': [25.2425, 87.6387],
+      'Rajmahal': [25.0525, 87.8447],
+      // Puducherry
+      'Puducherry': [11.9416, 79.8083],
+      // Bihar (ready for later)
+      'Bhagalpur': [25.2425, 86.9842],
+      'Begusarai': [25.4182, 86.1272],
+      'Munger': [25.3708, 86.4734],
+      'Hajipur': [25.6892, 85.2089],
+      'Phulwari Sharif': [25.5740, 85.0725],
       // Other major hubs
       'Hyderabad': [17.3850, 78.4867],
       'Chennai': [13.0827, 80.2707],
@@ -379,6 +398,7 @@
         'not disclosed',
         'not available',
         'not published',
+        'unavailable',
         'query kspcb',
         'query appcb',
         'unknown',
@@ -445,7 +465,6 @@
         : allRows.filter(r => (r['State'] || '').trim() === selectedState);
 
       const cities = [...new Set(scoped.map(r => (r['City'] || '').trim()).filter(Boolean))].sort();
-      const prevCity = cityFilter.value;
       cityFilter.innerHTML = '<option value="All">All Cities</option>';
       cities.forEach(c => {
         const opt = document.createElement('option');
@@ -453,7 +472,7 @@
         opt.textContent = c;
         cityFilter.appendChild(opt);
       });
-      if (cities.includes(prevCity)) cityFilter.value = prevCity;
+      cityFilter.value = 'All';
     }
 
     function updateMap() {
@@ -587,7 +606,6 @@
     document.getElementById('resetBtn').addEventListener('click', () => {
       stateFilter.value = 'All';
       populateCityDropdown();
-      cityFilter.value = 'All';
       searchInput.value = '';
       applyFilters();
     });
